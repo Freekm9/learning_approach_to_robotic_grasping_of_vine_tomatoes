@@ -1120,6 +1120,15 @@ class Planner(object):
                 result, grasp_pose = self._plan_to_pre_grasp(supplied_grasp_pose, approach_vec, movement="grasp_pre_grasp",
                                                              contents_xyz=contents_xyz)
                 if result == "success":
+                    # ~grasp_stop_short_m (re-read at every grasp, default 0): close this far before the
+                    # grasp point along the approach axis, so only the fingertips go around the stem.
+                    stop_short = min(max(float(rospy.get_param('~grasp_stop_short_m', 0.0)), 0.0), 0.03)
+                    if stop_short > 0:
+                        grasp_pose = copy.deepcopy(grasp_pose)
+                        grasp_pose.pose.position.x -= approach_vec[0] * stop_short
+                        grasp_pose.pose.position.y -= approach_vec[1] * stop_short
+                        grasp_pose.pose.position.z -= approach_vec[2] * stop_short
+                        rospy.loginfo(f"Grasp: closing {stop_short * 100:.1f} cm before the grasp point")
                     # Slow final descent onto the truss (pre-grasp -> grasp)
                     if self.go_to_pose_cartesian(goal_pose=grasp_pose, move_group=self.move_group_ee,
                                                  velocity_scaling=GRASP_DESCENT_VELOCITY_SCALING,

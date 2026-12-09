@@ -27,6 +27,9 @@ Usage:
     rosrun grasp run_e4_experiment.py schedule --replicates 3 --seed 0
     rosrun grasp run_e4_experiment.py run                    # next run of the schedule
     rosrun grasp run_e4_experiment.py run --run-id 4         # redo/choose a specific run
+    # separate block, e.g. 5 cm fingers, unstructured crate only, in experiments/e4_finger5cm:
+    rosrun grasp run_e4_experiment.py schedule --exp-dir e4_finger5cm --conditions unstructured --replicates 3
+    rosrun grasp run_e4_experiment.py run --exp-dir e4_finger5cm --finger-extension-m 0.05
 """
 import argparse
 import csv
@@ -49,9 +52,10 @@ DISTURBANCE = {"0": "none", "1": "moved", "2": "knocked_over_or_out"}
 STOCK_TCP_Z_M = 0.1034  # hand -> TCP without extension (franka_robot.xacro)
 
 
-def e4_dir():
+def e4_dir(name="e4"):
+    """experiments/<name>; a separate name keeps another block (e.g. other fingers) out of E4's CSVs."""
     ws = os.path.dirname(os.path.dirname(os.path.dirname(rospkg.RosPack().get_path('grasp'))))
-    d = os.path.join(ws, "experiments", "e4")
+    d = os.path.join(ws, "experiments", name)
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -81,11 +85,11 @@ def ask(prompt, options):
 
 
 def cmd_schedule(args):
-    path = os.path.join(e4_dir(), "schedule.csv")
+    path = os.path.join(e4_dir(args.exp_dir), "schedule.csv")
     if os.path.exists(path) and not args.force:
         raise SystemExit(f"{path} exists; pass --force to overwrite it")
     rng = random.Random(args.seed)
-    conditions = list(CONDITIONS)
+    conditions = list(args.conditions)
     rng.shuffle(conditions)
     rows, run_id = [], 0
     for condition in conditions:
@@ -132,7 +136,7 @@ def loaded_finger_extension(robot):
 
 def cmd_run(args):
     from grasp.srv import pipeline_command
-    d = e4_dir()
+    d = e4_dir(args.exp_dir)
     schedule = read_csv(os.path.join(d, "schedule.csv"))
     if not schedule:
         raise SystemExit("No schedule yet: rosrun grasp run_e4_experiment.py schedule")
@@ -240,9 +244,13 @@ def main():
     s.add_argument('--replicates', type=int, default=3, help="Crate runs per method x condition")
     s.add_argument('--seed', type=int, default=0)
     s.add_argument('--force', action='store_true')
+    s.add_argument('--conditions', nargs='+', default=list(CONDITIONS), choices=CONDITIONS,
+                   help="Conditions to schedule (default all three)")
+    s.add_argument('--exp-dir', default='e4', help="Output folder under experiments/ (default e4)")
     r = sub.add_parser('run', help="Run one crate run")
     r.add_argument('--robot-name', default='panda')
     r.add_argument('--run-id', type=int, default=None)
+    r.add_argument('--exp-dir', default='e4', help="Output folder under experiments/ (default e4)")
     r.add_argument('--planner', default='RRTConnect', help="E2's choice")
     r.add_argument('--carve-mode', default='gripper', choices=['cylinder', 'gripper'])
     r.add_argument('--max-consecutive-failures', type=int, default=3)
